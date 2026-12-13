@@ -28,4 +28,24 @@ Running Shor at that scale needs millions of physical qubits once error correcti
 - No noise or decoherence.
 - Toy message hashes are reduced mod *n*, so collisions are common.
 
-The attack's mathematics is the real one. Post-quantum replacements: ML-DSA (FIPS 204) and SLH-DSA (FIPS 205).
+The attack's mathematics is the real one.
+
+## Post-quantum signatures
+
+Shor's algorithm finds hidden periods in groups. Post-quantum schemes rest on problems with no such structure, so the best known quantum attacks give only a small speed-up.
+
+| Scheme | Basis | Signature (bytes) | Public key (bytes) |
+|---|---|---|---|
+| ECDSA P-256 (broken by Shor) | Elliptic curves | 64 | 64 |
+| FN-DSA-512 / Falcon (FIPS 206, in progress) | NTRU lattices | 666 | 897 |
+| ML-DSA-44 (FIPS 204) | Module lattices (MLWE) | 2,420 | 1,312 |
+| ML-DSA-65 (FIPS 204) | Module lattices (MLWE) | 3,309 | 1,952 |
+| SLH-DSA-SHA2-128s (FIPS 205) | Hash functions | 7,856 | 32 |
+| SLH-DSA-SHA2-128f (FIPS 205) | Hash functions | 17,088 | 32 |
+
+For key exchange, ML-KEM (FIPS 203) replaces elliptic-curve Diffie-Hellman.
+
+The page includes two working demos:
+
+- **Lamport one-time signature** (the idea under SLH-DSA), using a real SHA-256. Sign with a fresh key and forgery is hopeless; reuse the key a few times and the leaked secrets let an attacker forge a valid signature. This is why SLH-DSA builds a tree of one-time and few-time keys.
+- **Learning With Errors** (the idea under ML-DSA and ML-KEM). With the noise off, Gaussian elimination recovers the secret instantly; with small noise added, the same algebra returns garbage.

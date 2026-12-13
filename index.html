@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Shor vs ECDSA simulation</title>
-<meta name="claude:search" content="An interactive simulation of Shor's quantum algorithm breaking ECDSA on a toy elliptic curve. Step through superposition, the group-law oracle, the quantum Fourier transform and measurement while a heatmap shows the simulated quantum state, then use the recovered private key to forge a signature. Ends with how the attack scales to real 256-bit curves like secp256k1.">
+<meta name="claude:search" content="An interactive simulation of Shor's quantum algorithm breaking ECDSA on a toy elliptic curve. Step through superposition, the group-law oracle, the quantum Fourier transform and measurement while a heatmap shows the simulated quantum state, then use the recovered private key to forge a signature. Shows how the attack scales to real 256-bit curves like secp256k1, then the post-quantum replacements: ML-DSA, SLH-DSA and Falcon, with a working Lamport hash signature and a toy learning-with-errors lattice demo.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@400;500;700&display=swap" rel="stylesheet">
 <style>
@@ -61,6 +61,16 @@ canvas{width:100%;aspect-ratio:1;display:block;image-rendering:pixelated;backgro
 .small{font-size:14px;color:var(--mute)}
 a{color:inherit}
 [hidden]{display:none!important}
+.scroll{overflow-x:auto}
+.lgrid{display:grid;grid-template-columns:repeat(16,minmax(0,1fr));gap:3px;background:var(--bg);padding:10px}
+.lgrid i{aspect-ratio:1;background:var(--con)}
+.lgrid i.o{background:var(--ink)}.lgrid i.b{background:var(--y)}
+.track.two{height:auto;background:none;display:grid;gap:3px}
+.track.two div{height:12px;min-width:2px}
+.mat{border-collapse:collapse;font-variant-numeric:tabular-nums;font-size:14px}
+.mat td,.mat th{padding:3px 7px;text-align:right;border-bottom:1px solid var(--con)}
+.mat th{font-weight:500;color:var(--mute)}
+.mat .sep{border-left:2px solid var(--ink)}
 </style>
 </head>
 <body>
@@ -140,7 +150,61 @@ a{color:inherit}
    <div><div class="big">millions</div><p>of physical qubits once error correction is included, depending on hardware error rates (about; estimates vary widely).</p></div>
    <div><div class="big" id="toyQ"></div><p id="toyQt"></p></div>
   </div>
-  <p class="small" style="margin-top:20px">Simplifications: the simulator uses an exact Fourier transform over ℤₙ (real circuits approximate it with ⌈log₂ n⌉-qubit registers), evaluates the oracle as a lookup rather than a reversible circuit, and has no noise. Toy hashes are reduced mod n, so collisions are common. The math of the attack is the real one. Defence: post-quantum signatures such as ML-DSA (FIPS 204) and SLH-DSA (FIPS 205).</p>
+  <p class="small" style="margin-top:20px">Simplifications: the simulator uses an exact Fourier transform over ℤₙ (real circuits approximate it with ⌈log₂ n⌉-qubit registers), evaluates the oracle as a lookup rather than a reversible circuit, and has no noise. Toy hashes are reduced mod n, so collisions are common. The math of the attack is the real one.</p>
+ </div>
+</section>
+
+<section class="band" id="pq">
+ <div class="in">
+  <h2>Post-quantum signatures: what Shor cannot break</h2>
+  <p>Shor works because ECDSA hides its key in a group with a repeating structure, which the Fourier transform finds. Post-quantum schemes are built on problems with no such structure. The best known quantum attacks on them give only a small speed-up, so slightly larger parameters keep them safe. NIST has standardised three families as replacements.</p>
+  <div class="facts" style="margin-top:18px">
+   <div><h3>ML-DSA (FIPS 204)</h3><p>Lattice-based, from CRYSTALS-Dilithium. Security rests on Module Learning With Errors: equations hidden under small random noise. The general-purpose default.</p></div>
+   <div><h3>SLH-DSA (FIPS 205)</h3><p>Hash-based, from SPHINCS+. Security rests only on the hash function. Grover's algorithm halves the bits of security, so 256-bit hashes still leave 128. Small keys, large signatures.</p></div>
+   <div><h3>FN-DSA (Falcon)</h3><p>Lattice-based over NTRU lattices, with the smallest post-quantum signatures. Being standardised as FIPS 206. For key exchange, ML-KEM (FIPS 203) replaces elliptic-curve Diffie-Hellman.</p></div>
+  </div>
+
+  <h3 style="margin-top:28px">Signature and public key sizes, in bytes</h3>
+  <p class="small">Black bar: signature. Yellow bar: public key. Same scale for every row.</p>
+  <div class="rows" id="sizes"></div>
+ </div>
+</section>
+
+<section class="band con">
+ <div class="in grid">
+  <div>
+   <h2>Hash-based: a Lamport one-time signature</h2>
+   <p>The idea under SLH-DSA, running for real with SHA-256. The private key is 256 pairs of random secrets; the public key is their hashes. To sign, hash the message and reveal one secret from each pair, picked by each bit of the hash. Forging needs a hash preimage, and Shor has nothing to attack there.</p>
+   <p>The catch: each key may sign once. Sign several messages with the same key and both secrets of many pairs leak, until a forgery becomes easy. SLH-DSA solves this with a tree of many one-time and few-time keys under one public key.</p>
+   <label for="lm">Message</label>
+   <input id="lm" value="Pay 1 coin to Alice" style="width:100%">
+   <div class="bar">
+    <button class="pri" id="lsign">Sign</button>
+    <button id="lforge">Try to forge</button>
+    <button id="lnew">New key</button>
+   </div>
+   <p class="out" id="lout" aria-live="polite"></p>
+  </div>
+  <figure>
+   <div id="lgrid" class="lgrid" role="img" aria-label="256 secret pairs and how many of each are revealed"></div>
+   <p class="small" style="margin-top:8px" id="lleg">Each square is one of the 256 secret pairs. Grey: nothing revealed. Black: one of the two secrets revealed. Yellow: both revealed, so the attacker can sign either bit there.</p>
+  </figure>
+ </div>
+</section>
+
+<section class="band">
+ <div class="in grid">
+  <div>
+   <h2>Lattice-based: why the noise matters</h2>
+   <p>The idea under ML-DSA and ML-KEM. The public key is a matrix A and a vector b = A·s + e (mod q), where s is the secret and e is small random noise. Without the noise, school algebra recovers s instantly. With it, every known method, classical or quantum, needs time exponential in the dimension. Real parameters use dimension 256 and above; this toy uses 6.</p>
+   <div class="bar">
+    <label style="display:flex;align-items:center;gap:8px;margin:0;font-size:16px;color:var(--ink)"><input type="checkbox" id="noise" checked style="min-height:auto;width:22px;height:22px"> Add noise e</label>
+    <button class="pri" id="lsolve">Solve with linear algebra</button>
+    <button id="lwenew">New key</button>
+   </div>
+   <p class="out" id="lweout" aria-live="polite"></p>
+  </div>
+  <div class="scroll"><table id="lwe" class="mat"></table></div>
  </div>
 </section>
 </main>
@@ -299,6 +363,105 @@ $('newk').onclick=newKeys;$('psel').onchange=newKeys;
 $('m1').oninput=owner;$('m2').oninput=()=>{if(found!=null)forge()};$('forge').onclick=forge;
 new MutationObserver(()=>{drawHeat()}).observe(document.documentElement,{attributes:true,attributeFilter:['data-theme']});
 newKeys();
+
+/* ---------- Post-quantum: sizes ---------- */
+const sz=[
+ ['ECDSA P-256 (broken by Shor)',64,64],
+ ['FN-DSA-512 (Falcon)',666,897],
+ ['ML-DSA-44',2420,1312],
+ ['ML-DSA-65',3309,1952],
+ ['SLH-DSA-SHA2-128s',7856,32],
+ ['SLH-DSA-SHA2-128f',17088,32],
+];
+$('sizes').innerHTML=sz.map(([t,s,k])=>`<div class="row"><div class="t"><b>${t}</b><span>signature ${s.toLocaleString()} · public key ${k.toLocaleString()}</span></div><div class="track two"><div class="fill" style="width:${s/17088*100}%"></div><div class="fill s" style="width:${k/17088*100}%"></div></div></div>`).join('');
+
+/* ---------- SHA-256 ---------- */
+const sha=(()=>{const K=[],H0=[],fr=x=>(x-Math.floor(x))*4294967296|0;let n=2,c=0;
+ while(c<64){let p=true;for(let i=2;i*i<=n;i++)if(n%i===0){p=false;break}if(p){if(c<8)H0[c]=fr(n**.5);K[c++]=fr(Math.cbrt(n))}n++}
+ const R=(x,k)=>x>>>k|x<<(32-k);
+ return b=>{const l=b.length,w=new Uint8Array((l+72)>>6<<6);w.set(b);w[l]=128;const dv=new DataView(w.buffer);
+  dv.setUint32(w.length-4,(l*8)>>>0);dv.setUint32(w.length-8,Math.floor(l/536870912));
+  const H=H0.slice(),W=new Int32Array(64);
+  for(let o=0;o<w.length;o+=64){
+   for(let i=0;i<16;i++)W[i]=dv.getInt32(o+i*4);
+   for(let i=16;i<64;i++){const a=W[i-15],q=W[i-2];W[i]=W[i-16]+(R(a,7)^R(a,18)^a>>>3)+W[i-7]+(R(q,17)^R(q,19)^q>>>10)|0}
+   let [a,b1,c1,d1,e,f,g,h]=H;
+   for(let i=0;i<64;i++){const t1=h+(R(e,6)^R(e,11)^R(e,25))+((e&f)^(~e&g))+K[i]+W[i]|0,t2=(R(a,2)^R(a,13)^R(a,22))+((a&b1)^(a&c1)^(b1&c1))|0;h=g;g=f;f=e;e=d1+t1|0;d1=c1;c1=b1;b1=a;a=t1+t2|0}
+   [a,b1,c1,d1,e,f,g,h].forEach((v,i)=>H[i]=H[i]+v|0);
+  }
+  const out=new Uint8Array(32),ov=new DataView(out.buffer);H.forEach((v,i)=>ov.setInt32(i*4,v));return out}})();
+const te=new TextEncoder(),hex=b=>[...b].map(x=>x.toString(16).padStart(2,'0')).join('');
+const bit=(h,i)=>h[i>>3]>>(7-(i&7))&1;
+const same=(a,b)=>a.every((x,i)=>x===b[i]);
+
+/* ---------- Lamport ---------- */
+let L;
+function lnew(){
+ const sk=[...Array(256)].map(()=>[0,1].map(()=>crypto.getRandomValues(new Uint8Array(32))));
+ L={sk,pk:sk.map(p=>p.map(sha)),seen:[...Array(256)].map(()=>[false,false]),n:0};
+ $('lout').textContent='Fresh key: 512 secrets of 32 bytes. Public key: their 512 SHA-256 hashes (16 KB).';lgrid();
+}
+function lsig(msg,sk){const h=sha(te.encode(msg));return{h,sig:[...Array(256)].map((_,i)=>sk[i][bit(h,i)])}}
+function lver(msg,sig){const h=sha(te.encode(msg));return sig.every((s,i)=>same(sha(s),L.pk[i][bit(h,i)]))}
+function lgrid(){$('lgrid').innerHTML=L.seen.map(([a,b])=>`<i class="${a&&b?'b':a||b?'o':''}"></i>`).join('')}
+function lsign(){
+ const m=$('lm').value,{h,sig}=lsig(m,L.sk);sig.forEach((_,i)=>L.seen[i][bit(h,i)]=true);L.n++;
+ const both=L.seen.filter(([a,b])=>a&&b).length;
+ $('lout').textContent=`Signature ${L.n}: 256 secrets, 8 KB. Hash ${hex(h).slice(0,16)}…  Verifies: ${lver(m,sig)?'valid':'invalid'}. ${L.n>1?`Key reused ${L.n} times: both secrets leaked at ${both} of 256 pairs.`:'Safe: one signature per key.'}`;
+ lgrid();
+ const v=['Pay 1 coin to Alice','Pay 2 coins to Bob','Pay 3 coins to Carol','Pay 4 coins to Dave','Pay 5 coins to Erin','Pay 6 coins to Frank','Pay 7 coins to Grace','Pay 8 coins to Heidi','Pay 9 coins to Ivan','Pay 10 coins to Judy'];
+ $('lm').value=v[L.n%v.length];
+}
+function lforge(){
+ const o=$('lout');
+ if(!L.n){o.textContent='Nothing revealed yet, so the attacker would have to invert SHA-256: about 2²⁵⁶ tries classically, 2¹²⁸ with Grover. Sign a message first.';return}
+ const tries=50000;
+ for(let t=0;t<tries;t++){
+  const m=`Pay ${t+100} coins to Mallory`,h=sha(te.encode(m));
+  let ok=true;for(let i=0;i<256;i++)if(!L.seen[i][bit(h,i)]){ok=false;break}
+  if(ok){
+   const sig=[...Array(256)].map((_,i)=>L.sk[i][bit(h,i)]); // only secrets already revealed in earlier signatures
+   o.textContent=`Forged after ${t+1} ${t?"tries":"try"}: "${m}" signed using only leaked secrets. Verifies: ${lver(m,sig)?'valid. The one-time rule was broken.':'invalid'}`;return}
+ }
+ const miss=L.seen.filter(([a,b])=>!(a&&b)).length;
+ o.textContent=`No forgery in ${tries.toLocaleString()} tries. A random message must match the leaked bits at ${miss} positions: about 1 in 2^${miss}. ${L.n<3?'Keep reusing the key to see it collapse.':''}`;
+}
+$('lsign').onclick=lsign;$('lforge').onclick=lforge;$('lnew').onclick=lnew;
+lnew();
+
+/* ---------- LWE ---------- */
+const q=97,dim=6,nr=12;let W;
+function lwenew(){
+ const s=[...Array(dim)].map(()=>rnd(q)),A=[...Array(nr)].map(()=>[...Array(dim)].map(()=>rnd(q))),e=A.map(()=>rnd(5)-2);
+ W={s,A,e};lwedraw();$('lweout').textContent=`Public key: A (${nr}×${dim}) and b, mod ${q}. Secret s has ${dim} numbers.`;
+}
+const bvec=()=>W.A.map((r,i)=>mod(r.reduce((t,x,j)=>t+x*W.s[j],0)+($('noise').checked?W.e[i]:0),q));
+function lwedraw(){
+ const b=bvec();
+ $('lwe').innerHTML=`<tr>${W.A[0].map((_,j)=>`<th>A·${j+1}</th>`).join('')}<th class="sep">b</th><th>e</th></tr>`+
+  W.A.map((r,i)=>`<tr>${r.map(x=>`<td>${x}</td>`).join('')}<td class="sep"><b>${b[i]}</b></td><td>${$('noise').checked?W.e[i]:0}</td></tr>`).join('');
+}
+function gauss(A,b){
+ const M=A.slice(0,dim).map((r,i)=>[...r,b[i]]);
+ for(let c=0;c<dim;c++){
+  const p=M.findIndex((r,i)=>i>=c&&r[c]%q);if(p<0)return null;[M[c],M[p]]=[M[p],M[c]];
+  const iv=inv(M[c][c],q);M[c]=M[c].map(x=>x*iv%q);
+  for(let r=0;r<dim;r++)if(r!==c&&M[r][c]){const f=M[r][c];M[r]=M[r].map((x,j)=>mod(x-f*M[c][j],q))}
+ }
+ return M.map(r=>r[dim]);
+}
+function lsolve(){
+ const b=bvec(),g=gauss(W.A,b),o=$('lweout');
+ if(!g){o.textContent='Those rows happened to be dependent; press New key.';return}
+ const res=W.A.slice(dim).map((r,i)=>{const v=mod(b[dim+i]-r.reduce((t,x,j)=>t+x*g[j],0),q);return v>q/2?v-q:v});
+ const hit=same(g,W.s);
+ o.innerHTML=`Solved the first ${dim} equations: s′ = (${g.join(', ')}). True s = (${W.s.join(', ')}). `+
+  (hit?`<span class="key">Secret recovered</span>; the other ${nr-dim} equations check out exactly.`
+      :`Wrong. Checking s′ against the other ${nr-dim} equations leaves errors (${res.join(', ')}), nowhere near small. The noise scrambled every step of the elimination.`);
+}
+$('noise').onchange=()=>{lwedraw();$('lweout').textContent=$('noise').checked?'Noise on: b = A·s + e.':'Noise off: b = A·s exactly.'};
+$('lsolve').onclick=lsolve;$('lwenew').onclick=lwenew;
+lwenew();
 }
 </script>
 </body>
