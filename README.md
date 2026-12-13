@@ -30,6 +30,21 @@ Running Shor at that scale needs millions of physical qubits once error correcti
 
 The attack's mathematics is the real one.
 
+## Classical attacks (no quantum computer required)
+
+Shor's algorithm has never broken a real key. ECDSA keys are stolen anyway — not by breaking the curve, but by breaking the signing process. Both attacks run live on the page:
+
+- **Pollard's rho** — the best known classical method. Needs ~√n steps instead of n, which is a huge saving that still leaves 2^128 steps for a 256-bit key: about 10^22 years at a billion steps per second.
+- **Nonce reuse** — every signature needs a secret random `k`, used once. Sign twice with the same `k` and the key falls out of two linear equations in microseconds. **Key size does not matter.**
+
+Real-world losses to nonce bugs:
+
+| Case | What went wrong |
+|---|---|
+| PlayStation 3 (2010) | Sony used one fixed `k` for every firmware signature; the master signing key was recovered at 27C3. |
+| Android Bitcoin wallets (2013) | A flawed random number generator repeated `k`; attackers scanned the blockchain for repeats and drained wallets (~55 BTC). |
+| Biased nonces (ongoing) | `k` need not repeat — a few predictable bits let a lattice attack recover the key from a few hundred signatures. Hence deterministic nonces (RFC 6979, EdDSA). |
+
 ## Post-quantum signatures
 
 Shor's algorithm finds hidden periods in groups. Post-quantum schemes rest on problems with no such structure, so the best known quantum attacks give only a small speed-up.

@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Shor's Algorithm &amp; Post-Quantum Cryptography</title>
-<meta name="claude:search" content="An interactive simulation of Shor's quantum algorithm breaking ECDSA on a toy elliptic curve. Step through superposition, the group-law oracle, the quantum Fourier transform and measurement while a heatmap shows the simulated quantum state, then use the recovered private key to forge a signature. Shows how the attack scales to real 256-bit curves like secp256k1, then the post-quantum replacements: ML-DSA, SLH-DSA and Falcon, with a working Lamport hash signature and a toy learning-with-errors lattice demo.">
+<meta name="claude:search" content="An interactive simulation of Shor's quantum algorithm breaking ECDSA on a toy elliptic curve. Step through superposition, the group-law oracle, the quantum Fourier transform and measurement while a heatmap shows the simulated quantum state, then use the recovered private key to forge a signature. Shows how the attack scales to real 256-bit curves like secp256k1, then classical attacks that need no quantum computer at all (Pollard rho and nonce reuse, as in the PlayStation 3 and Android wallet breaks), then the post-quantum replacements: ML-DSA, SLH-DSA and Falcon, with a working Lamport hash signature and a toy learning-with-errors lattice demo.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@400;500;700&display=swap" rel="stylesheet">
 <style>
@@ -154,7 +154,38 @@ a{color:inherit}
  </div>
 </section>
 
-<section class="band" id="pq">
+<section class="band" id="classic">
+ <div class="in">
+  <h2>No quantum computer needed: the attacks that work today</h2>
+  <p>Shor's algorithm has never broken a real key, because the hardware does not exist. Yet ECDSA keys are stolen regularly. The curve itself holds; the mistakes are in how signatures get made. Both attacks below run for real on this page.</p>
+
+  <div class="grid" style="margin-top:26px">
+   <div>
+    <h3>1. Pollard's rho: the honest attack, and why it fails at scale</h3>
+    <p>The best known classical method. It wanders the curve pseudo-randomly until the walk meets itself, which exposes the key. It needs about √n steps rather than n, but √n of a 256-bit key is still 2<sup>128</sup>.</p>
+    <div class="bar"><button class="pri" id="rho">Run Pollard's rho</button><button id="rhobf">Compare: brute force</button></div>
+    <p class="out" id="rhoout" aria-live="polite"></p>
+    <dl class="kv" id="rhokv"></dl>
+   </div>
+   <div>
+    <h3>2. Nonce reuse: instant, and it has happened</h3>
+    <p>Every signature needs a secret random number k, used once. Sign two messages with the same k and the key falls out with school algebra: subtract the two equations, k cancels, and d follows in microseconds. Key size is irrelevant, so a 256-bit key dies just as fast as this toy one.</p>
+    <div class="bar"><button class="pri" id="nonce">Sign twice with the same k</button><button id="noncegood">Sign twice correctly</button></div>
+    <p class="out" id="nonceout" aria-live="polite"></p>
+   </div>
+  </div>
+
+  <h3 style="margin-top:30px">Real keys lost this way</h3>
+  <div class="facts">
+   <div><h3>PlayStation 3, 2010</h3><p>Sony used one fixed k for every firmware signature. Researchers at 27C3 recovered the console's master signing key and could sign their own firmware. Sony could not fix it by patching.</p></div>
+   <div><h3>Android Bitcoin wallets, 2013</h3><p>A flaw in Android's random number generator repeated k across signatures. Attackers scanned the public blockchain for repeats and drained the affected wallets. About 55 BTC was stolen.</p></div>
+   <div><h3>Biased nonces, ongoing</h3><p>k does not even need to repeat. If a few bits lean predictably, a lattice attack recovers the key from a few hundred signatures. This has hit hardware wallets and smart cards; it is why RFC 6979 and EdDSA derive k deterministically from the message and key.</p></div>
+  </div>
+  <p class="small" style="margin-top:18px">So the practical lesson reverses the usual framing: a quantum computer is a future threat to the mathematics, while a weak random number generator is a present threat to the implementation, and it has already cost real money.</p>
+ </div>
+</section>
+
+<section class="band con" id="pq">
  <div class="in">
   <h2>Post-quantum signatures: what Shor cannot break</h2>
   <p>Shor works because ECDSA hides its key in a group with a repeating structure, which the Fourier transform finds. Post-quantum schemes are built on problems with no such structure. The best known quantum attacks on them give only a small speed-up, so slightly larger parameters keep them safe. NIST has standardised three families as replacements.</p>
@@ -170,7 +201,7 @@ a{color:inherit}
  </div>
 </section>
 
-<section class="band con">
+<section class="band">
  <div class="in grid">
   <div>
    <h2>Hash-based: a Lamport one-time signature</h2>
@@ -192,7 +223,7 @@ a{color:inherit}
  </div>
 </section>
 
-<section class="band">
+<section class="band con">
  <div class="in grid">
   <div>
    <h2>Lattice-based: why the noise matters</h2>
@@ -363,6 +394,65 @@ $('newk').onclick=newKeys;$('psel').onchange=newKeys;
 $('m1').oninput=owner;$('m2').oninput=()=>{if(found!=null)forge()};$('forge').onclick=forge;
 new MutationObserver(()=>{drawHeat()}).observe(document.documentElement,{attributes:true,attributeFilter:['data-theme']});
 newKeys();
+
+/* ---------- Classical attack 1: Pollard's rho ---------- */
+function rhoRun(){
+ const n=C.n;
+ // walk: X -> X+G (a+1), X -> 2X (a,b doubled), X -> X+Q (b+1)
+ const step=(X,a,b)=>{const part=X?mod(X.x,3):0;
+  if(part===0)return[add(X,C.G),mod(a+1,n),b];
+  if(part===1)return[add(X,X),mod(2*a,n),mod(2*b,n)];
+  return[add(X,Q),a,mod(b+1,n)];};
+ let a1=rnd(n),b1=rnd(n),X=add(mul(a1,C.G),mul(b1,Q)),a2=a1,b2=b1,Y=X,steps=0;
+ for(;steps<200000;){
+  [X,a1,b1]=step(X,a1,b1);
+  [Y,a2,b2]=step(Y,a2,b2);[Y,a2,b2]=step(Y,a2,b2);
+  steps++;
+  if(eq(X,Y)){
+   const db=mod(b1-b2,n);
+   if(!db)return{steps,fail:'the walk collided with b₁ = b₂, which gives no equation; a different random start fixes it'};
+   return{steps,d:mod((a2-a1)*inv(db,n),n)};
+  }
+ }
+ return{steps,fail:'no collision within the step limit'};
+}
+$('rho').onclick=()=>{
+ const t0=performance.now(),r=rhoRun(),ms=performance.now()-t0,n=C.n,o=$('rhoout');
+ if(r.fail){o.textContent=`Stopped after ${r.steps.toLocaleString()} steps: ${r.fail}. Press again.`;return}
+ const ok=eq(mul(r.d,C.G),Q);
+ o.innerHTML=`Collision after <b>${r.steps.toLocaleString()}</b> steps (${ms.toFixed(1)} ms). d = <span class="key">${r.d}</span>. ${ok?'Matches Q.':'Does not match Q.'}`;
+ const exp=Math.sqrt(n),yrs=2**128/1e9/3.15e7;
+ $('rhokv').innerHTML=[
+  ['Steps taken',r.steps.toLocaleString()],
+  ['Expected ≈ √n',`${exp.toFixed(0)} (n = ${n})`],
+  ['Same attack on 256 bits',`≈ 2¹²⁸ steps, about ${yrs.toExponential(1)} years at a billion steps a second`]
+ ].map(([k,v])=>`<dt>${k}</dt><dd>${v}</dd>`).join('');
+};
+$('rhobf').onclick=()=>{
+ const t0=performance.now();let tries=0;
+ for(let k=1;k<C.n;k++){tries++;if(eq(mul(k,C.G),Q))break}
+ $('rhoout').textContent=`Brute force tried every key: ${tries.toLocaleString()} multiplications in ${(performance.now()-t0).toFixed(1)} ms. Fine for ${C.n} keys, impossible for 2²⁵⁶.`;
+ $('rhokv').innerHTML='';
+};
+
+/* ---------- Classical attack 2: nonce reuse ---------- */
+const signK=(z,k)=>{const n=C.n,R=mul(k,C.G),r=mod(R.x,n);return{r,s:mod(inv(k,n)*mod(z+r*d,n),n)}};
+$('nonce').onclick=()=>{
+ const n=C.n,o=$('nonceout');
+ let k,z1,z2,A,B;
+ for(let t=0;t<200;t++){
+  k=1+rnd(n-1);z1=1+rnd(n-1);z2=1+rnd(n-1);
+  if(z1===z2)continue;
+  A=signK(z1,k);B=signK(z2,k);
+  if(A.r&&A.s&&B.s&&mod(A.s-B.s,n))break;
+ }
+ const kk=mod(mod(z1-z2,n)*inv(mod(A.s-B.s,n),n),n),dk=mod(mod(A.s*kk-z1,n)*inv(A.r,n),n),ok=eq(mul(dk,C.G),Q);
+ o.innerHTML=`Two signatures share r = ${A.r}, the giveaway.<br>k = (z₁−z₂)(s₁−s₂)⁻¹ = ${kk} · d = (s₁k−z₁)r⁻¹ = <span class="key">${dk}</span>. ${ok?'Matches the real private key.':'Mismatch.'} Recovered in well under a millisecond, at any key size.`;
+};
+$('noncegood').onclick=()=>{
+ const n=C.n,z1=1+rnd(n-1),z2=1+rnd(n-1),A=sign(z1,d),B=sign(z2,d);
+ $('nonceout').innerHTML=`Fresh k each time: r₁ = ${A.r}, r₂ = ${B.r}. Different r values, so the two equations share no unknown and cannot be subtracted. The key stays hidden; only Pollard's rho or Shor would help.`;
+};
 
 /* ---------- Post-quantum: sizes ---------- */
 const sz=[
