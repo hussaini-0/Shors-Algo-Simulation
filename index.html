@@ -1,0 +1,305 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Shor vs ECDSA simulation</title>
+<meta name="claude:search" content="An interactive simulation of Shor's quantum algorithm breaking ECDSA on a toy elliptic curve. Step through superposition, the group-law oracle, the quantum Fourier transform and measurement while a heatmap shows the simulated quantum state, then use the recovered private key to forge a signature. Ends with how the attack scales to real 256-bit curves like secp256k1.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#1a1a19);--ink:light-dark(#111,#f2f2ee);--mute:light-dark(#55554f,#a9a9a2);--con:light-dark(#d8d8d4,#2d2d2b);--line:light-dark(#bdbdb7,#454542);--y:#ffe600}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html{height:auto}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "Hanken Grotesk",system-ui,sans-serif;overflow-x:clip}
+.band{padding-block:clamp(28px,4vw,56px);padding-left:max(5vw,16px);padding-right:max(5vw,16px)}
+.in{max-width:1240px;margin:0 auto}
+h1{font-weight:500;font-size:clamp(32px,4.4vw,48px);line-height:1.05;margin:0 0 10px;max-width:16em}
+h2{font-weight:500;font-size:clamp(24px,2.6vw,32px);line-height:1.1;margin:0 0 12px}
+h3{font-weight:700;font-size:17px;margin:0 0 6px}
+p{margin:0 0 12px;max-width:68ch}
+.lede{color:var(--mute);font-size:17px}
+.bar{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-top:18px}
+button,select,input{font:inherit;font-size:16px;min-height:44px;border-radius:0;border:1.5px solid var(--ink);background:var(--bg);color:var(--ink);padding:8px 14px}
+button{cursor:pointer;font-weight:500}
+button.pri{background:var(--ink);color:var(--bg)}
+button:disabled{opacity:.4;cursor:not-allowed}
+:focus-visible{outline:3px solid var(--y);outline-offset:2px}
+label{font-size:14px;color:var(--mute);display:block;margin-bottom:4px}
+.grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:clamp(20px,3vw,44px)}
+@media(max-width:860px){.grid{grid-template-columns:minmax(0,1fr)}}
+.con{background:var(--con)}
+figure{margin:0}
+#curve{width:100%;aspect-ratio:1;display:block;background:var(--bg)}
+.heat{position:relative}
+canvas{width:100%;aspect-ratio:1;display:block;image-rendering:pixelated;background:var(--bg)}
+.ax{font-size:13px;color:var(--mute);display:flex;justify-content:space-between;margin-top:6px}
+.steps{display:flex;flex-wrap:wrap;gap:6px;margin:14px 0 10px;padding:0;list-style:none}
+.steps li{padding:6px 12px;border:1.5px solid var(--line);font-size:14px;color:var(--mute)}
+.steps li.on{border-color:var(--ink);color:var(--ink);font-weight:700}
+.steps li.done{color:var(--ink);border-color:var(--ink);background:var(--con)}
+.kv{display:grid;grid-template-columns:auto minmax(0,1fr);gap:4px 16px;font-size:15px;margin:14px 0 0}
+.kv dt{color:var(--mute)}.kv dd{margin:0;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.out{min-height:3.2em;font-variant-numeric:tabular-nums;margin:6px 0 0}
+.key{display:inline-block;background:var(--y);color:#111;padding:2px 10px;font-weight:700}
+.cards{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:clamp(16px,2.5vw,32px)}
+@media(max-width:760px){.cards{grid-template-columns:minmax(0,1fr)}}
+.card{background:var(--bg);padding:20px}
+.card input{width:100%}
+.sig{font-variant-numeric:tabular-nums;margin:12px 0 4px}
+.ok{font-weight:700}
+.big{font-size:clamp(36px,5vw,56px);font-weight:500;line-height:1}
+.rows{display:grid;gap:14px;margin:18px 0 8px}
+.row .t{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;font-size:15px;margin-bottom:4px}
+.row .t b{font-weight:700}
+.track{height:22px;background:var(--con)}
+.fill{height:100%;background:var(--ink)}
+.fill.s{background:var(--y)}
+.facts{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:24px;margin-top:28px}
+@media(max-width:760px){.facts{grid-template-columns:minmax(0,1fr)}}
+.small{font-size:14px;color:var(--mute)}
+a{color:inherit}
+[hidden]{display:none!important}
+</style>
+</head>
+<body>
+
+<header class="band">
+ <div class="in">
+  <h1>Breaking ECDSA with Shor's algorithm</h1>
+  <p class="lede">A full state-vector simulation of the quantum attack on a toy elliptic curve. The owner's private key is hidden; step the quantum computer through Shor's algorithm to pull it out of the public key, then forge a signature.</p>
+  <div class="bar">
+   <div><label for="psel">Curve field size p</label>
+    <select id="psel"><option value="53">p ≈ 53 (tiny)</option><option value="101" selected>p ≈ 101</option><option value="151">p ≈ 151</option><option value="211">p ≈ 211 (44k amplitudes)</option></select></div>
+   <div><label>&nbsp;</label><button id="newk">New key pair</button></div>
+  </div>
+ </div>
+</header>
+
+<main>
+<section class="band con">
+ <div class="in grid">
+  <figure>
+   <svg id="curve" role="img" aria-label="Points of the elliptic curve over a finite field"></svg>
+   <dl class="kv" id="kv"></dl>
+  </figure>
+  <div>
+   <div class="heat"><canvas id="cv" aria-label="Probability of each register state"></canvas></div>
+   <div class="ax"><span id="axx">register 1: a →</span><span id="axy">register 2: b ↓</span></div>
+   <ol class="steps" id="steps">
+    <li>Superpose</li><li>Oracle</li><li>Fourier transform</li><li>Measure and solve</li>
+   </ol>
+   <p data-s="0">The quantum computer holds two registers, a and b, each able to hold any number from 0 to n−1. Nothing has run yet. Press <b>Next step</b>.</p>
+   <p data-s="1" hidden>Hadamard-style preparation puts both registers in an equal superposition of every pair (a, b). Each of the n² cells in the heatmap has the same probability.</p>
+   <p data-s="2" hidden>The oracle computes the curve point aG + bQ into a third register, then that register is measured. Since Q = dG, the point is (a + d·b)G, so only pairs on the hidden line a + d·b ≡ s (mod n) survive. The line encodes d, but its offset s is random, so reading (a, b) now would tell you nothing.</p>
+   <p data-s="3" hidden>A quantum Fourier transform on both registers removes the random offset. All probability now sits on the cells (u, v) with v ≡ d·u (mod n): a line through the origin whose slope is the private key.</p>
+   <p data-s="4" hidden>Measuring gives one pair (u, v). Classical arithmetic finishes the job: d = v · u⁻¹ mod n. One run succeeds unless u = 0, which happens with probability 1/n.</p>
+   <div class="bar" style="margin-top:6px">
+    <button class="pri" id="next">Next step</button>
+    <button id="all">Run all</button>
+    <button id="reset">Reset</button>
+   </div>
+   <p class="out" id="out" aria-live="polite"></p>
+  </div>
+ </div>
+</section>
+
+<section class="band">
+ <div class="in">
+  <h2>With the key, anyone can sign as the owner</h2>
+  <p class="lede" id="forgeLede">Run the attack above to recover the private key. Until then the attacker's message cannot be signed.</p>
+  <div class="cards con" style="padding:clamp(12px,2vw,24px);margin-top:18px">
+   <div class="card">
+    <h3>Owner signs with the real key</h3>
+    <label for="m1">Message</label>
+    <input id="m1" value="Pay 1 coin to Alice">
+    <p class="sig" id="s1"></p>
+    <p class="ok" id="v1"></p>
+   </div>
+   <div class="card">
+    <h3>Attacker signs with the stolen key</h3>
+    <label for="m2">Message</label>
+    <input id="m2" value="Pay 100 coins to Mallory">
+    <div class="bar" style="margin-top:10px"><button class="pri" id="forge" disabled>Forge signature</button></div>
+    <p class="sig" id="s2"></p>
+    <p class="ok" id="v2"></p>
+   </div>
+  </div>
+  <p class="small" id="classical" style="margin-top:14px"></p>
+ </div>
+</section>
+
+<section class="band con">
+ <div class="in">
+  <h2>Real keys are 256 bits, and that changes everything</h2>
+  <p>At toy size every method wins, including guessing. What matters is how the work grows. For a 256-bit curve such as secp256k1 (Bitcoin, Ethereum) or P-256 (TLS), classical attacks need about 2<sup>128</sup> steps, while Shor needs a number of gates that grows only polynomially. The bars show work on a log scale.</p>
+  <div class="rows" id="rows"></div>
+  <div class="facts">
+   <div><div class="big">2,330</div><p>error-corrected logical qubits to run Shor on a 256-bit curve (Roetteler et al., 2017).</p></div>
+   <div><div class="big">millions</div><p>of physical qubits once error correction is included, depending on hardware error rates (about; estimates vary widely).</p></div>
+   <div><div class="big" id="toyQ"></div><p id="toyQt"></p></div>
+  </div>
+  <p class="small" style="margin-top:20px">Simplifications: the simulator uses an exact Fourier transform over ℤₙ (real circuits approximate it with ⌈log₂ n⌉-qubit registers), evaluates the oracle as a lookup rather than a reversible circuit, and has no noise. Toy hashes are reduced mod n, so collisions are common. The math of the attack is the real one. Defence: post-quantum signatures such as ML-DSA (FIPS 204) and SLH-DSA (FIPS 205).</p>
+ </div>
+</section>
+</main>
+
+<script>
+{
+const $=id=>document.getElementById(id);
+const mod=(x,m)=>((x%m)+m)%m;
+const inv=(x,m)=>{let a=mod(x,m),b=m,u=1,v=0;while(b){const q=Math.floor(a/b);[a,b]=[b,a-q*b];[u,v]=[v,u-q*v];}return a===1?mod(u,m):null};
+const isPrime=n=>{if(n<2)return false;for(let i=2;i*i<=n;i++)if(n%i===0)return false;return true};
+const rnd=k=>Math.floor(Math.random()*k);
+
+let C, d, Q, S=null, st=0, re, im, meas=null, found=null, sig1=null;
+
+function findCurve(p0){
+ for(let p=p0;;p++){ if(!isPrime(p))continue;
+  const sq=new Array(p).fill(0); for(let y=0;y<p;y++)sq[(y*y)%p]++;
+  for(const a of [2,3,5,7,1]) for(let b=1;b<p;b++){
+   if(mod(4*a*a*a+27*b*b,p)===0)continue;
+   let N=1; for(let x=0;x<p;x++)N+=sq[mod(x*x*x+a*x+b,p)];
+   if(isPrime(N)&&N>p*0.7){
+    const pts=[]; for(let x=0;x<p;x++){const r=mod(x*x*x+a*x+b,p);for(let y=0;y<p;y++)if((y*y)%p===r)pts.push({x,y});}
+    return {p,a,b,n:N,pts,G:pts[Math.floor(pts.length/3)]};
+   }
+  }
+ }
+}
+const eq=(P,R)=>P===R||(P&&R&&P.x===R.x&&P.y===R.y);
+function add(P,R){
+ if(!P)return R; if(!R)return P; const p=C.p;
+ if(P.x===R.x&&mod(P.y+R.y,p)===0)return null;
+ const l=P.x===R.x? mod((3*P.x*P.x+C.a)*inv(2*P.y,p),p) : mod((R.y-P.y)*inv(R.x-P.x,p),p);
+ const x=mod(l*l-P.x-R.x,p); return {x,y:mod(l*(P.x-x)-P.y,p)};
+}
+function mul(k,P){k=mod(k,C.n);let R=null;while(k>0){if(k&1)R=add(R,P);P=add(P,P);k=Math.floor(k/2);}return R}
+const fmt=P=>P?`(${P.x}, ${P.y})`:'∞';
+function hash(m){let h=2166136261;for(const c of new TextEncoder().encode(m)){h^=c;h=Math.imul(h,16777619)>>>0;}return h%C.n||1}
+function sign(z,k0){const n=C.n;for(;;){const k=1+rnd(n-1),R=mul(k,C.G),r=R.x%n;if(!r)continue;const s=mod(inv(k,n)*mod(z+r*k0,n),n);if(s)return{r,s}}}
+function verify(z,{r,s},P){const n=C.n;if(r<1||r>=n||s<1||s>=n)return false;const w=inv(s,n),X=add(mul(z*w%n,C.G),mul(r*w%n,P));return !!X&&X.x%n===r}
+
+function color(el){const c=getComputedStyle(el).color.match(/[\d.]+/g).map(Number);return c}
+const probe=document.createElement('span');document.body.appendChild(probe);
+const css=v=>{probe.style.color=`var(${v})`;return color(probe)};
+
+function drawCurve(){
+ const svg=$('curve'),W=svg.clientWidth||400,p=C.p,pad=24,u=(W-2*pad)/(p-1);
+ const X=x=>pad+x*u,Y=y=>W-pad-y*u,r=Math.max(1.6,u*.32);
+ let h=`<rect x="0" y="0" width="${W}" height="${W}" fill="var(--bg)"/>`;
+ h+=C.pts.map(P=>`<circle cx="${X(P.x).toFixed(1)}" cy="${Y(P.y).toFixed(1)}" r="${r.toFixed(1)}" fill="var(--mute)"/>`).join('');
+ const mark=(P,t,fill)=>{if(!P)return '';const x=X(P.x),y=Y(P.y),R=Math.max(6,r*2.4),right=x<W-60;
+  return `<circle cx="${x}" cy="${y}" r="${R}" fill="${fill}" stroke="var(--ink)" stroke-width="2"/><text x="${right?x+R+4:x-R-4}" y="${y+5}" text-anchor="${right?'start':'end'}" font-size="15" font-weight="700" fill="var(--ink)" paint-order="stroke" stroke="var(--bg)" stroke-width="4">${t}</text>`};
+ h+=mark(C.G,'G (generator)','var(--bg)')+mark(Q,'Q = dG (public key)','var(--ink)')+(S?mark(S,'S (measured)','var(--con)'):'');
+ h+=`<text x="${pad}" y="16" font-size="13" fill="var(--mute)">y² = x³ + ${C.a}x + ${C.b}  (mod ${p}) · ${C.n} points</text>`;
+ svg.innerHTML=h;
+}
+const roC=new ResizeObserver(()=>C&&drawCurve());roC.observe($('curve'));
+
+function drawKV(){
+ const m=Math.ceil(Math.log2(C.n));
+ $('kv').innerHTML=[
+  ['Curve',`y² = x³ + ${C.a}x + ${C.b} over 𝔽<sub>${C.p}</sub>`],
+  ['Group order n',`${C.n} (prime)`],
+  ['Generator G',fmt(C.G)],
+  ['Public key Q',fmt(Q)],
+  ['Private key d',found!=null?`<span class="key">${found}</span>`:'hidden'],
+  ['Simulated state',`2 registers × ${m} qubits → ${(C.n*C.n).toLocaleString()} amplitudes`]
+ ].map(([k,v])=>`<dt>${k}</dt><dd>${v}</dd>`).join('');
+ $('toyQ').textContent=2*m;
+ $('toyQt').textContent=`register qubits in this toy (n = ${C.n}). Each added qubit doubles what a classical simulator must store.`;
+}
+
+function drawHeat(){
+ const cv=$('cv'),n=C.n; cv.width=n; cv.height=n;
+ const g=cv.getContext('2d'),img=g.createImageData(n,n),bg=css('--bg'),ink=css('--ink'),y=[255,230,0];
+ let mx=0; const P=new Float64Array(n*n);
+ if(re){for(let i=0;i<n*n;i++){P[i]=re[i]*re[i]+im[i]*im[i];if(P[i]>mx)mx=P[i];}}
+ for(let i=0;i<n*n;i++){
+  const a=Math.floor(i/n),b=i%n, t=mx?Math.min(1,P[i]/mx):0, px=(b*n+a)*4; // a → x, b → y
+  const hit=meas&&meas.u===a&&meas.v===b, c=hit?y:ink;
+  for(let k=0;k<3;k++)img.data[px+k]=Math.round(bg[k]+(c[k]-bg[k])*(hit?1:t));
+  img.data[px+3]=255;
+ }
+ g.putImageData(img,0,0);
+}
+
+function showStep(){
+ document.querySelectorAll('[data-s]').forEach(e=>e.hidden=+e.dataset.s!==st);
+ [...$('steps').children].forEach((li,i)=>{li.className=i+1<st?'done':i+1===st?'on':''});
+ $('axx').textContent=st>=3?'register 1 after QFT: u →':'register 1: a →';
+ $('axy').textContent=st>=3?'register 2 after QFT: v ↓':'register 2: b ↓';
+ $('next').disabled=st>=4&&found!=null;
+ $('next').textContent=st===4&&found==null?'Measure again':'Next step';
+}
+
+function dft2(){
+ const n=C.n,cs=new Float64Array(n),sn=new Float64Array(n),k1=1/Math.sqrt(n),tr=new Float64Array(n),ti=new Float64Array(n);
+ for(let t=0;t<n;t++){cs[t]=Math.cos(2*Math.PI*t/n);sn[t]=Math.sin(2*Math.PI*t/n);}
+ const pass=(off,str)=>{
+  for(let k=0;k<n;k++){let sr=0,si=0;for(let j=0;j<n;j++){const i=off+j*str,t=(k*j)%n,c=cs[t],s=sn[t],xr=re[i],xi=im[i];if(xr===0&&xi===0)continue;sr+=xr*c+xi*s;si+=xi*c-xr*s;}tr[k]=sr*k1;ti[k]=si*k1;}
+  for(let k=0;k<n;k++){re[off+k*str]=tr[k];im[off+k*str]=ti[k];}
+ };
+ for(let a=0;a<n;a++)pass(a*n,1);   // over b
+ for(let b=0;b<n;b++)pass(b,n);     // over a
+}
+
+function sample(){
+ const n=C.n;let r=Math.random(),acc=0;
+ for(let i=0;i<n*n;i++){acc+=re[i]*re[i]+im[i]*im[i];if(acc>=r)return{u:Math.floor(i/n),v:i%n}}
+ return{u:n-1,v:n-1};
+}
+
+function next(){
+ const n=C.n,o=$('out');
+ if(st===0){re=new Float64Array(n*n).fill(1/n);im=new Float64Array(n*n);st=1;o.textContent=`${(n*n).toLocaleString()} states, each with probability 1/${n*n}.`;}
+ else if(st===1){
+  const aG=[],bQ=[];for(let i=0;i<n;i++){aG.push(mul(i,C.G));bQ.push(mul(i,Q));}
+  const a0=rnd(n),b0=rnd(n);S=add(aG[a0],bQ[b0]);
+  let k=0;for(let a=0;a<n;a++)for(let b=0;b<n;b++){const keep=eq(add(aG[a],bQ[b]),S);re[a*n+b]=keep?1/Math.sqrt(n):0;if(keep)k++;}
+  st=2;o.textContent=`Oracle register measured: S = ${fmt(S)}. ${k} of ${(n*n).toLocaleString()} pairs survive.`;drawCurve();
+ }
+ else if(st===2){dft2();st=3;o.textContent=`Fourier transform done. ${n} cells hold all the probability.`;}
+ else if(st===3||(st===4&&found==null)){
+  meas=sample();st=4;const {u,v}=meas;
+  if(u===0){o.textContent=`Measured (u, v) = (0, ${v}). u = 0 carries no information; measure again.`;}
+  else{const dk=mod(v*inv(u,n),n),ok=eq(mul(dk,C.G),Q);
+   o.innerHTML=`Measured (u, v) = (${u}, ${v}). d = ${v} · ${u}⁻¹ mod ${n} = <span class="key">${dk}</span>. Check: ${dk}·G = ${fmt(mul(dk,C.G))} ${ok?'matches Q.':'does not match Q.'}`;
+   if(ok){found=dk;$('forge').disabled=false;$('forgeLede').textContent=`Private key recovered from the public key alone: d = ${dk}. The verifier only checks the public key, so it cannot tell the forgery apart.`;}}
+ }
+ drawHeat();showStep();drawKV();
+}
+
+function owner(){const z=hash($('m1').value);sig1=sign(z,d);$('s1').textContent=`hash z = ${z}, signature (r, s) = (${sig1.r}, ${sig1.s})`;$('v1').textContent=verify(z,sig1,Q)?'Verifies against Q: valid':'Verifies against Q: invalid';}
+function forge(){if(found==null)return;const z=hash($('m2').value),sg=sign(z,found);$('s2').textContent=`hash z = ${z}, signature (r, s) = (${sg.r}, ${sg.s})`;$('v2').textContent=verify(z,sg,Q)?'Verifies against Q: valid. Forgery accepted.':'Verifies against Q: invalid';}
+
+function newKeys(){
+ C=findCurve(+$('psel').value);d=2+rnd(C.n-3);Q=mul(d,C.G);
+ S=null;st=0;re=im=null;meas=null;found=null;
+ $('forge').disabled=true;$('s2').textContent=$('v2').textContent=$('out').textContent='';
+ $('forgeLede').textContent='Run the attack above to recover the private key. Until then the attacker\'s message cannot be signed.';
+ let tries=0;for(let k=1;k<C.n;k++){tries++;if(eq(mul(k,C.G),Q))break;}
+ $('classical').textContent=`For comparison, a classical computer finds this toy key by trying k·G for every k: it took ${tries} tries here. At 256 bits that becomes about 2¹²⁸ steps even with the best classical method.`;
+ owner();drawCurve();drawHeat();drawKV();showStep();
+}
+
+const rows=[
+ ['Try every key (brute force)',256,'2²⁵⁶ steps'],
+ ['Pollard\'s rho, best classical attack',128,'about 2¹²⁸ steps'],
+ ['Shor\'s algorithm (Roetteler et al., 2017)',37,'about 1.3 × 10¹¹ Toffoli gates ≈ 2³⁷'],
+];
+$('rows').innerHTML=rows.map(([t,v,l],i)=>`<div class="row"><div class="t"><b>${t}</b><span>${l}</span></div><div class="track"><div class="fill${i===2?' s':''}" style="width:${v/256*100}%"></div></div></div>`).join('');
+
+$('next').onclick=next;
+$('all').onclick=()=>{while(st<4||(found==null&&st===4&&meas&&meas.u===0))next();};
+$('reset').onclick=()=>{S=null;st=0;re=im=null;meas=null;found=null;$('out').textContent='';$('forge').disabled=true;$('s2').textContent=$('v2').textContent='';drawCurve();drawHeat();drawKV();showStep();};
+$('newk').onclick=newKeys;$('psel').onchange=newKeys;
+$('m1').oninput=owner;$('m2').oninput=()=>{if(found!=null)forge()};$('forge').onclick=forge;
+new MutationObserver(()=>{drawHeat()}).observe(document.documentElement,{attributes:true,attributeFilter:['data-theme']});
+newKeys();
+}
+</script>
+</body>
+</html>
