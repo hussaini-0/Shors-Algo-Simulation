@@ -1,6 +1,6 @@
-# Shor's Algorithm vs ECDSA — Simulation
+# Shor's Algorithm & Post-Quantum Cryptography — Simulation
 
-An interactive, browser-based simulation of **Shor's quantum algorithm breaking ECDSA** on a toy elliptic curve. Open `index.html` in any browser; no build step or dependencies.
+An interactive, browser-based simulation of **Shor's quantum algorithm breaking ECDSA** on a toy elliptic curve, and of the **post-quantum signatures** (ML-DSA, SLH-DSA, Falcon) that replace it. Open `index.html` in any browser; no build step or dependencies.
 
 ## What it does
 

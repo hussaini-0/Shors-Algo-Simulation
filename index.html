@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Shor vs ECDSA simulation</title>
+<title>Shor's Algorithm &amp; Post-Quantum Cryptography</title>
 <meta name="claude:search" content="An interactive simulation of Shor's quantum algorithm breaking ECDSA on a toy elliptic curve. Step through superposition, the group-law oracle, the quantum Fourier transform and measurement while a heatmap shows the simulated quantum state, then use the recovered private key to forge a signature. Shows how the attack scales to real 256-bit curves like secp256k1, then the post-quantum replacements: ML-DSA, SLH-DSA and Falcon, with a working Lamport hash signature and a toy learning-with-errors lattice demo.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@400;500;700&display=swap" rel="stylesheet">
@@ -78,7 +78,7 @@ a{color:inherit}
 <header class="band">
  <div class="in">
   <h1>Breaking ECDSA with Shor's algorithm</h1>
-  <p class="lede">A full state-vector simulation of the quantum attack on a toy elliptic curve. The owner's private key is hidden; step the quantum computer through Shor's algorithm to pull it out of the public key, then forge a signature.</p>
+  <p class="lede">A full state-vector simulation of the quantum attack on a toy elliptic curve. The owner's private key is hidden; step the quantum computer through Shor's algorithm to pull it out of the public key, then forge a signature. Further down, see the post-quantum schemes that replace it and why Shor cannot break them.</p>
   <div class="bar">
    <div><label for="psel">Curve field size p</label>
     <select id="psel"><option value="53">p ≈ 53 (tiny)</option><option value="101" selected>p ≈ 101</option><option value="151">p ≈ 151</option><option value="211">p ≈ 211 (44k amplitudes)</option></select></div>
